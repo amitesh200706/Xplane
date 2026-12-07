@@ -285,8 +285,8 @@ SCOPE = {
 def file_metadata(file_path: str) -> File_Metadata:
     path = Path(file_path)
     return File_Metadata(
-        file_path=path,
-        file_name=path.name,
+        file_path=str(path),
+        file_name=str(path.name),
         directory=str(path.parent)
     )
 

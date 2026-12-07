@@ -9,6 +9,7 @@ import shutil
 import uvicorn
 
 from Rag.db_setup import refresh_db 
+from Rag.db_setup import update_db
 from Rag.embbed import process_file
 from llm import explain_code
 
@@ -41,7 +42,7 @@ app.add_middleware(
 
 @app.get("/")
 def home():
-    return {"message": "Welcome to the FastAPI application!"}
+    return {"message": "Welcome traveler!"}
 
 @app.post("/upload")
 async def upload(file: UploadFile = File(...)):
@@ -60,7 +61,7 @@ async def upload(file: UploadFile = File(...)):
 
 
     try:
-        client = refresh_db()
+        client = update_db()
 
         chunks_count = process_file(
             temp_path,

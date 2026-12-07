@@ -11,3 +11,4 @@ uvicorn==0.52.4
 python-multipart
 pytest-shutil
 google-genai
+pathspec

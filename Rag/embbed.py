@@ -1,12 +1,13 @@
 import __main__
-import uuid
-from qdrant_client.models import PointStruct
-
+import uuid, os
+import pathspec
+from qdrant_client.models import PointStruct, Filter, FieldCondition, MatchValue, FilterSelector
 from Parser.Lexer import lexer
 from Rag.db_setup import get_embedding_model, get_client
 
 model = get_embedding_model()
-chunk_hashmap = {}  
+client = get_client()
+DEFAULT_IGNORES = [".git/", "__pycache__/", "venv/", ".venv/", "node_modules/", "dist/"]
 
 def process_file(file_path, client):
     src_metadata, entities = lexer(file_path)
@@ -20,7 +21,7 @@ def process_file(file_path, client):
                 id=str(
                     uuid.uuid5(
                         uuid.NAMESPACE_DNS,
-                        str(entity.id)
+                        str(file_path) + str(entity.id) + str(entity.parent)
                     )
                 ),
 
@@ -44,19 +45,45 @@ def process_file(file_path, client):
             )
         )
     
-    for point in points:
-        chunk_hashmap[point.payload["metadata"]["identifier"]] = point
+    client.delete(
+        collection_name="vector_DB",
+        points_selector=FilterSelector(
+            filter=Filter(
+                must=[
+                    FieldCondition(
+                        key="metadata.src_file",
+                        match=MatchValue(value=file_path)
+                    )
+                ]
+            )
+        )
+    )
 
     if points:
         client.upsert(
             collection_name="vector_DB",
             points=points
         )
-    return len(points)
+
+def process_directory(root):
+    gitignore_path = os.path.join(root, ".gitignore")
+    if os.path.exists(gitignore_path):
+        with open(gitignore_path, "r") as f:
+            spec = pathspec.GitIgnoreSpec.from_lines(f) 
+    else:
+        spec = pathspec.PathSpec.from_lines('gitignore', DEFAULT_IGNORES)
+    
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if not spec.match_file(os.path.relpath(os.path.join(dirpath, d), root))]
+        for filename in filenames:
+            if spec.match_file(os.path.relpath(os.path.join(dirpath, filename), root)):
+                continue
+            file_path = os.path.join(dirpath, filename)
+            if not filename.endswith(".py"): continue
+            process_file(file_path, client)       
 
 if __name__ == "__main__":
     client = get_client()
     file_path = "D:/untitled/Parser/Visitor.py"  # Replace with the actual file path
-    num_chunks = process_file(file_path, client)
-    print(f"Processed {num_chunks} chunks from {file_path}.")
+    process_file(file_path, client)
     client.close()

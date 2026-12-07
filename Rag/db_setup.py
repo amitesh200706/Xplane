@@ -27,6 +27,17 @@ def refresh_db():
 
     return client
 
+def update_db():
+    client = QdrantClient(path=QDRANT_PATH)
+    if not client.has_collection(COLLECTION_NAME):
+        client.create_collection(
+            collection_name=COLLECTION_NAME,
+            vectors_config=VectorParams(
+                size=model.get_embedding_dimension(),
+                distance=Distance.COSINE
+            )
+        )
+    return client
 
 def get_client():
     return QdrantClient(path=QDRANT_PATH)

@@ -1,5 +1,8 @@
+from qdrant_client.models import Filter, FieldCondition, MatchValue
 from Rag.db_setup import get_embedding_model, get_client
-from Rag.embbed import chunk_hashmap
+
+model = get_embedding_model()
+client = get_client()
 
 def get_called_chunks(retrieved_chunk):
 
@@ -7,17 +10,27 @@ def get_called_chunks(retrieved_chunk):
 
     for callee in retrieved_chunk.get("callee", []):
 
-        chunk = chunk_hashmap.get(callee)
+        point,_ = client.scroll(
+            collection_name="vector_DB",
+            scroll_filter=Filter(
+                must=[FieldCondition(
+                        key="metadata.identifier",
+                        match=MatchValue(
+                            value=callee
+                        )
+                    )
+                ]
+            )   , limit=1, 
+        )
 
-        if chunk:
-            called_chunks.append(chunk)
+        if point:
+            called_chunks.append(point[0].payload)
 
     return called_chunks
 
 
 def returnable_chunk(code: str):
-    model = get_embedding_model()
-    client = get_client()
+
     try:
         query_embedding = model.encode(code)
 

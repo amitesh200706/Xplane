@@ -1,6 +1,4 @@
 from dataclasses import dataclass
-import tree_sitter_python as tspython
-from tree_sitter import Language, Parser
 from pathlib import Path
 
 @dataclass
@@ -8,6 +6,7 @@ class File_Metadata:
     file_path: Path
     file_name: str
     directory: str
+    imports: list
 
 @dataclass
 class Entity_depth:
@@ -282,12 +281,13 @@ SCOPE = {
     "decorated_function": "decorated_function",
 }
 
-def file_metadata(file_path: str) -> File_Metadata:
+def file_metadata(file_path: str, imports: list) -> File_Metadata:
     path = Path(file_path)
     return File_Metadata(
         file_path=str(path),
         file_name=str(path.name),
-        directory=str(path.parent)
+        directory=str(path.parent),
+        imports=imports
     )
 
 def traverse(cursor, scope_stack, entities):

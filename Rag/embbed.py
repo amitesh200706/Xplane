@@ -40,7 +40,9 @@ def process_file(file_path, client):
                         "end_line": entity.end_line,
                         "depth": entity.depth,
                         "src_file": src_metadata.file_path,
-                        "src_file_name": src_metadata.file_name,}
+                        "src_file_name": src_metadata.file_name,
+                        "imports": src_metadata.imports,
+                        }
                 }
             )
         )

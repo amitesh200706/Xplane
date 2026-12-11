@@ -9,6 +9,7 @@ COLLECTION_NAME = "vector_DB"
 QDRANT_PATH = "./qdrant"
 
 model = SentenceTransformer("all-MiniLM-L6-v2")
+_client = None
 
 def refresh_db():
     # Delete old database
@@ -28,8 +29,8 @@ def refresh_db():
     return client
 
 def update_db():
-    client = QdrantClient(path=QDRANT_PATH)
-    if not client.has_collection(COLLECTION_NAME):
+    client = get_client()
+    if not client.collection_exists(COLLECTION_NAME):
         client.create_collection(
             collection_name=COLLECTION_NAME,
             vectors_config=VectorParams(
@@ -40,7 +41,10 @@ def update_db():
     return client
 
 def get_client():
-    return QdrantClient(path=QDRANT_PATH)
+    global _client
+    if _client is None:
+        _client = QdrantClient(path=QDRANT_PATH)
+    return _client
 
 
 def get_embedding_model():

@@ -1,17 +1,20 @@
-from fastapi import FastAPI, UploadFile, File
+from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from typing import List
 
 import os
 import tempfile
 import shutil
 import uvicorn
 
-from Rag.db_setup import refresh_db 
 from Rag.db_setup import update_db
-from Rag.embbed import process_file
+from Rag.embbed import process_file, process_directory
 from llm import explain_code
+
+class DirectoryPath(BaseModel):
+    path: str
 
 class CodeSelection(BaseModel):
     code: str
@@ -79,6 +82,48 @@ async def upload(file: UploadFile = File(...)):
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
+
+
+@app.post("/upload-directory")
+async def upload_directory(files: List[UploadFile] = File(...)):
+    update_db()
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        saved_files = []
+        for file in files:
+            rel_path = os.path.normpath(file.filename).lstrip("\\/")
+            if rel_path.startswith(".."):
+                raise HTTPException(status_code=400, detail=f"Invalid file path: {file.filename}")
+
+            dest_path = os.path.join(temp_dir, rel_path)
+            os.makedirs(os.path.dirname(dest_path), exist_ok=True)
+
+            contents = await file.read()
+            with open(dest_path, "wb") as f:
+                f.write(contents)
+            saved_files.append(rel_path)
+
+        process_directory(temp_dir)
+
+    return {
+        "files_count": len(saved_files),
+        "files": saved_files,
+        "status": "processed"
+    }
+
+
+@app.post("/process-directory")
+async def process_local_directory(body: DirectoryPath):
+    if not os.path.isdir(body.path):
+        raise HTTPException(status_code=400, detail=f"Directory not found: {body.path}")
+
+    update_db()
+    process_directory(body.path)
+
+    return {
+        "directory": body.path,
+        "status": "processed"
+    }
     
     
 @app.post("/response")

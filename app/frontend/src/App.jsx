@@ -25,6 +25,8 @@ function App() {
   const [isDragging, setIsDragging] = useState(false);
 
   const [chunksCount, setChunksCount] = useState(null);
+  const [selectedDirectoryFiles, setSelectedDirectoryFiles] = useState([]);
+  const [directoryStatus, setDirectoryStatus] = useState(null);
 
   // Selection popup & explanation state
   const [selectionPopup, setSelectionPopup] = useState(null);
@@ -63,7 +65,60 @@ function App() {
   const handleFileChange = (e) => {
     if (e.target.files && e.target.files[0]) {
       setSelectedFile(e.target.files[0]);
+      setSelectedDirectoryFiles([]);
+      setDirectoryStatus(null);
       setError('');
+    }
+  };
+
+  const handleDirectoryChange = (e) => {
+    if (e.target.files && e.target.files.length > 0) {
+      const ignoredDirs = ['/node_modules/', '/.git/', '/venv/', '/.venv/', '/__pycache__/', '/dist/'];
+      const filtered = Array.from(e.target.files).filter((file) => {
+        const rel = '/' + (file.webkitRelativePath || file.name);
+        return !ignoredDirs.some((dir) => rel.includes(dir));
+      });
+      setSelectedDirectoryFiles(filtered);
+      setSelectedFile(null);
+      setDirectoryStatus(null);
+      setError('');
+    }
+  };
+
+  const handleDirectoryUpload = async () => {
+    if (!selectedDirectoryFiles.length) {
+      setError('Please select a directory first.');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    const formData = new FormData();
+    selectedDirectoryFiles.forEach((file) => {
+      formData.append('files', file, file.webkitRelativePath || file.name);
+    });
+
+    try {
+      const response = await axios.post('http://localhost:8000/upload-directory', formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+
+      setDirectoryStatus({
+        filesCount: response.data.files_count,
+        status: response.data.status,
+        files: selectedDirectoryFiles,
+      });
+    } catch (err) {
+      console.error('Directory Upload Error:', err);
+      setError(
+        err.response?.data?.detail ||
+        err.response?.data?.message ||
+        'Failed to upload and process directory. Make sure the FastAPI server is running on http://localhost:8000'
+      );
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -392,6 +447,70 @@ function App() {
                 >
                   {loading ? <><span className="loader"></span> Processing...</> : <>Upload &amp; view <i className="ti ti-arrow-right" /></>}
                 </button>
+              </div>
+            )}
+
+            <div className="file-info" style={{ marginTop: '0.75rem' }}>
+              <div>
+                <input
+                  type="file"
+                  id="dirInput"
+                  className="file-input"
+                  webkitdirectory=""
+                  directory=""
+                  multiple
+                  onChange={handleDirectoryChange}
+                />
+                <button
+                  type="button"
+                  className="action-btn"
+                  onClick={() => document.getElementById('dirInput').click()}
+                  disabled={loading}
+                >
+                  <i className="ti ti-folder-up" /> Choose Directory
+                </button>
+                {selectedDirectoryFiles.length > 0 && (
+                  <span style={{ marginLeft: '0.75rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                    {selectedDirectoryFiles.length} files selected
+                  </span>
+                )}
+              </div>
+              {selectedDirectoryFiles.length > 0 && (
+                <button
+                  className="upload-btn"
+                  onClick={handleDirectoryUpload}
+                  disabled={loading}
+                >
+                  {loading ? <><span className="loader"></span> Indexing...</> : <>Index Directory <i className="ti ti-arrow-right" /></>}
+                </button>
+              )}
+            </div>
+
+            {directoryStatus && (
+              <div className="file-info" style={{ marginTop: '0.75rem', flexDirection: 'column', alignItems: 'flex-start', gap: '0.5rem' }}>
+                <span>
+                  <i className="ti ti-check" /> Indexed {directoryStatus.filesCount} files ({directoryStatus.status}). Click a file to view:
+                </span>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', maxHeight: '160px', overflowY: 'auto', width: '100%' }}>
+                  {directoryStatus.files?.map((file, idx) => {
+                    const label = file.webkitRelativePath || file.name;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        className="action-btn"
+                        onClick={async () => {
+                          const text = await file.text();
+                          setFilename(label);
+                          setFileContent(text);
+                          setChunksCount(null);
+                        }}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>

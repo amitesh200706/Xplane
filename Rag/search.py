@@ -60,7 +60,7 @@ def get_called_chunks(retrieved_chunk):
                       FieldCondition(
                           key="metadata.src_file",
                           match=MatchValue(
-                              value=retrieved_chunk.get("metadata", {}).get("src_file", "")
+                              value=chunk_src_file
                           )
                       )
                           
@@ -72,13 +72,18 @@ def get_called_chunks(retrieved_chunk):
             continue
             
         if not point:
+            file_path = imp_file_name(callee, retrieved_chunk.get("metadata", {}).get("src_file", ""), retrieved_chunk.get("metadata", {}).get("imports", []))
+            
+            if not file_path:
+                continue
+            
             point,_ = client.scroll(
                 collection_name="vector_DB",
                 scroll_filter=Filter(
                     must=[FieldCondition(
                             key="metadata.src_file",
                             match=MatchValue(
-                                value=imp_file_name(callee, retrieved_chunk.get("metadata", {}).get("src_file", ""), retrieved_chunk.get("metadata", {}).get("imports", []))
+                                value=file_path
                             )
                     )
                     ]

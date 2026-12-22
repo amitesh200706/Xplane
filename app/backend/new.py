@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import List
+from dotenv import load_dotenv
 
 import os
 import tempfile
@@ -11,7 +12,10 @@ import uvicorn
 
 from Rag.db_setup import update_db
 from Rag.embbed import process_file, process_directory
-from llm import explain_code
+from llm import explain_code_async, LLMConfigError, LLMError, LLMProviderError
+from llm.config import LLMSettings
+
+load_dotenv()
 
 class DirectoryPath(BaseModel):
     path: str
@@ -24,6 +28,17 @@ class CodeSelection(BaseModel):
 
     endLine: int
     endColumn: int
+    model: str | None = None
+
+
+DEFAULT_MODEL_CHOICES = [
+    "gemini/gemini-2.5-flash",
+    "gemini/gemini-2.0-flash",
+    "gpt-4o-mini",
+    "gpt-4o",
+    "anthropic/claude-sonnet-4-5",
+    "ollama/llama3",
+]
 
 app = FastAPI()
 
@@ -126,11 +141,27 @@ async def process_local_directory(body: DirectoryPath):
     }
     
     
+@app.get("/models")
+def list_models():
+    settings = LLMSettings.from_env()
+    models = list(dict.fromkeys([settings.model, *settings.fallback_models, *DEFAULT_MODEL_CHOICES]))
+    return {
+        "default_model": settings.model,
+        "models": models,
+    }
+
+
 @app.post("/response")
 async def receive_selection(selection: CodeSelection):
-    # Call the LLM function to explain the selected code
-    explanation = explain_code(selection.code)
-    return {"explanation": explanation}
+    try:
+        explanation = await explain_code_async(selection.code, model=selection.model)
+        return {"explanation": explanation}
+    except LLMConfigError as e:
+        raise HTTPException(status_code=500, detail=f"LLM configuration error: {e}")
+    except LLMProviderError as e:
+        raise HTTPException(status_code=502, detail=f"LLM provider error: {e}")
+    except LLMError as e:
+        raise HTTPException(status_code=500, detail=f"LLM error: {e}")
 
 
 if __name__ == "__main__":

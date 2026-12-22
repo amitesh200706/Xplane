@@ -34,6 +34,41 @@ function App() {
   const [explanationLoading, setExplanationLoading] = useState(false);
   const [explanationError, setExplanationError] = useState('');
 
+  // LLM model selector state
+  const [availableModels, setAvailableModels] = useState([
+    'gemini/gemini-2.5-flash',
+    'gemini/gemini-2.0-flash',
+    'gpt-4o-mini',
+    'gpt-4o',
+    'anthropic/claude-sonnet-4-5',
+    'ollama/llama3',
+  ]);
+  const [defaultModel, setDefaultModel] = useState('gpt-4o-mini');
+  const [selectedModel, setSelectedModel] = useState(() => localStorage.getItem('retrievr-model') || '');
+
+  useEffect(() => {
+    if (selectedModel) {
+      localStorage.setItem('retrievr-model', selectedModel);
+    } else {
+      localStorage.removeItem('retrievr-model');
+    }
+  }, [selectedModel]);
+
+  useEffect(() => {
+    axios.get('http://localhost:8000/models')
+      .then((res) => {
+        if (Array.isArray(res.data?.models) && res.data.models.length > 0) {
+          setAvailableModels(res.data.models);
+        }
+        if (res.data?.default_model) {
+          setDefaultModel(res.data.default_model);
+        }
+      })
+      .catch(() => {
+        // Keep fallback list if backend isn't running yet
+      });
+  }, []);
+
   // Theme state (light / dark), persisted to localStorage
   const [theme, setTheme] = useState(() => {
     const saved = localStorage.getItem('retrievr-theme');
@@ -292,6 +327,7 @@ function App() {
           startColumn: selectionPopup.startColumn,        
           endLine: selectionPopup.endLine,
           endColumn: selectionPopup.endColumn,
+          ...(selectedModel ? { model: selectedModel } : {}),
         },
         {
           signal: controller.signal,
@@ -319,6 +355,7 @@ function App() {
       console.error('Explanation Error:', err);
 
       setExplanationError(
+        err.response?.data?.detail ||
         err.response?.data?.message ||
         'Failed to get explanation from the backend.'
       );
@@ -345,6 +382,22 @@ function App() {
             <span className="wordmark">RETRIEVR</span>
           </div>
           <div className="topbar-meta">
+            <label className="model-picker" title="Select LLM model">
+              <i className="ti ti-sparkles" />
+              <select
+                className="model-select"
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                aria-label="Select LLM model"
+              >
+                <option value="">Default ({defaultModel})</option>
+                {availableModels.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               className="theme-toggle"
               onClick={() => setTheme(t => (t === 'light' ? 'dark' : 'light'))}
@@ -654,15 +707,18 @@ function App() {
           </div>
         )}
 
-      {explanation && (
+      {(explanation || explanationError) && (
         <div className="explanation-overlay">
           <div className="explanation-modal">
 
             <div className="explanation-header">
-              <h2>Explain code</h2>
+              <h2>{explanationError ? 'Explanation error' : 'Explain code'}</h2>
 
               <button
-                onClick={() => setExplanation('')}
+                onClick={() => {
+                  setExplanation('');
+                  setExplanationError('');
+                }}
                 className="modal-close"
               >
                 ×
@@ -674,7 +730,11 @@ function App() {
             </div>
 
             <div className="explanation-content">
-              <ReactMarkdown>{explanation}</ReactMarkdown>
+              {explanationError ? (
+                <div className="error-message">{explanationError}</div>
+              ) : (
+                <ReactMarkdown>{explanation}</ReactMarkdown>
+              )}
             </div>
 
           </div>

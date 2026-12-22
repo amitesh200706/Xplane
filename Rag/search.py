@@ -5,24 +5,6 @@ from Rag.db_setup import get_embedding_model, get_client
 model = get_embedding_model()
 client = get_client()
 
-# def resolve_callee(symbol, caller_src_file, candidates, file_imports_lookup):
-#     # tier 1: same file
-#     same_file = [c for c in candidates if c.payload["metadata"]["src_file"] == caller_src_file]
-#     if len(same_file) == 1:
-#         return same_file[0], "same_file"
-
-#     # tier 2: import-matched
-#     caller_imports = file_imports_lookup.get(caller_src_file, [])
-#     imported_modules = {imp["module"].split(".")[-1] for imp in caller_imports}  # last segment, e.g. "utils" from "pkg.utils"
-#     import_matched = [
-#         c for c in candidates
-#         if Path(c.payload["metadata"]["src_file_name"]).stem in imported_modules
-#     ]
-#     if len(import_matched) == 1:
-#         return import_matched[0], "import_matched"
-
-#     # tier 3: ambiguous — return all, flagged
-#     return candidates, "ambiguous"
 
 
 def imp_file_name(callee, src_file, imports):

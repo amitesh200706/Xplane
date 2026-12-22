@@ -156,10 +156,10 @@ def visit_class_definition(scope_stack, cursor):
     )
     return entity
     
-def visit_decorated_function(scope_stack, cursor):
+def visit_decorated_definition(scope_stack, cursor):
     entity = Entity(
         id = f"{cursor.node.type}:{get_identifier(cursor.node)}::{cursor.node.start_point[0] + 1}:{cursor.node.end_point[0] + 1}",
-        type="decorated_function",
+        type="decorated_definition",
         name=get_headder(cursor.node),
         param=get_params(cursor),
         code=get_code(cursor) if get_code(cursor) is not None  else "",
@@ -257,7 +257,7 @@ def visit_control_flow(scope_stack, cursor):
 VISITOR = {
     "function_definition": visit_function_definition,
     "class_definition": visit_class_definition,
-    "decorated_function": visit_decorated_function,
+    "decorated_definition": visit_decorated_definition,
     "decorator": visit_decorator,
     "import_statement": visit_import_statement,
     "import_from_statement": visit_import_from_statement,
@@ -278,7 +278,7 @@ VISITOR = {
 SCOPE = {
     "function_definition": "function",
     "class_definition": "class",
-    "decorated_function": "decorated_function",
+    "decorated_definition": "decorated_function",
 }
 
 def file_metadata(file_path: str, imports: list) -> File_Metadata:

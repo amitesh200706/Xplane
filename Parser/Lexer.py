@@ -22,7 +22,7 @@ def lexer(file_path: str):
 
     entities = []
     
-    with open(file_path) as f:
+    with open(file_path, encoding="utf-8") as f:
         code = f.read()
 
             

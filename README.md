@@ -26,7 +26,7 @@ Traditional RAG tools chunk code naively by line count or token window, breaking
   - Matches queries with syntax chunks and related callees to feed Gemini structured prompts.
 - **Modern Interactive Web UI**:
   - Fast, responsive React frontend powered by Vite.
-  - Features file drag-and-drop, line-by-line syntax highlighting, interactive text selection popup, markdown explanation modal, and theme toggling (Dark / Light mode).
+  - Features file drag-and-drop, line-by-line syntax highlighting, selection-based explanations rendered inline, and theme toggling (Dark / Light mode).
 - **FastAPI Backend**:
   - Clean asynchronous endpoints for file indexing (`/upload`) and contextual query explanations (`/response`).
 
@@ -45,7 +45,7 @@ flowchart TD
     BackendExplain -->|6. Query Vector + Callee Lookup| Qdrant
     Qdrant -->|7. Retrieved Chunk + Context| LLM[Google Gemini API]
     LLM -->|8. Structured Explanation| BackendExplain
-    BackendExplain -->|9. Render Markdown Modal| User
+    BackendExplain -->|9. Render Markdown Explanation| User
 ```
 
 ---
@@ -59,9 +59,9 @@ flowchart TD
 │   │   └── data_val.py        # Request payload schemas
 │   └── frontend/              # React + Vite application
 │       ├── src/
-│       │   ├── App.jsx        # Main application component & interactive viewer
+│       │   ├── App.jsx        # Project state and workspace layout
 │       │   ├── highlight.js   # Client-side tokenizer & syntax highlighter
-│       │   ├── index.css      # Brutalist / modern theme styling & responsive layout
+│       │   ├── index.css      # Theme variables and responsive layout
 │       │   └── main.jsx       # React DOM entry point
 │       ├── package.json       # Frontend dependencies & scripts
 │       └── vite.config.js     # Vite configuration
@@ -99,7 +99,7 @@ flowchart TD
 ### 1. Prerequisites
 
 - **Python**: Version 3.10 or higher
-- **Node.js**: Version 18 or higher (with npm)
+- **Node.js**: Version 22.12 or later (with npm)
 - **Gemini API Key**: Obtain a key from [Google AI Studio](https://aistudio.google.com/)
 
 ---
@@ -131,13 +131,15 @@ GEMINI_API_KEY=your_gemini_api_key_here
 
 3. **Start the FastAPI backend server**:
    ```bash
-   python -m uvicorn app.backend.new:app --host 0.0.0.0 --port 8000 --reload
+   python -m uvicorn app.backend.main:app --host 0.0.0.0 --port 8000 --reload
    ```
    The backend API will be available at `http://localhost:8000`. You can test documentation at `http://localhost:8000/docs`.
 
 ---
 
 ### 4. Frontend Setup
+
+From the repository root, run `npm --prefix app/frontend ci` once to install the frontend dependencies, then `npm run dev` to start Vite. You can also run the commands below inside the frontend directory.
 
 1. **Navigate to the frontend directory**:
    ```bash
@@ -153,25 +155,17 @@ GEMINI_API_KEY=your_gemini_api_key_here
    ```bash
    npm run dev
    ```
-   Open your browser and navigate to `http://localhost:5173` (or the URL shown in your console).
+   Open your browser and navigate to `http://localhost:3000` (or the URL shown in your console).
 
 ---
 
 ## Usage Guide
 
-1. **Upload Code**:
-   - Drag & drop any Python source file into the upload dropzone, or click to browse.
-   - Click **Upload & view**. The backend will parse the AST, generate vector embeddings for every code entity, and populate the Qdrant database.
-2. **Inspect & Search**:
-   - View your code with line numbers and syntax highlighting.
-   - Use the toolbar search bar to filter lines, toggle word wrap, or adjust the font size.
-3. **Contextual Explanation**:
-   - Highlight any block of code (function, class, loop, or variable).
-   - An **Explain code** action popup will appear above your selection.
-   - Click **Explain code** to trigger the RAG pipeline. The response modal will display a markdown analysis detailing:
-     - Purpose and functionality.
-     - Function calls and callee relationships.
-     - Input/output parameters, state, and edge cases.
+1. Choose a file, drop it into the import panel, or choose a folder. Importing starts indexing.
+2. Open a file from **Indexed files**. Use **Find in file** to highlight matching lines, toggle wrapping, or adjust the font size.
+3. Select code and click **Explain code**. The Markdown explanation appears below the reader.
+
+See the [frontend contributor guide](app/frontend/README.md) for the source layout, API configuration, and verification steps.
 
 ---
 

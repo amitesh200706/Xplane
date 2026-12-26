@@ -1,6 +1,3 @@
-"""Prompt templates, kept out of business logic so they can be versioned/tuned."""
-from .provider import Message
-
 EXPLAIN_SYSTEM = (
     "You are a senior engineer explaining code to a developer who is reading an "
     "unfamiliar codebase. Be accurate and concise. Explain what the code does, "
@@ -10,10 +7,13 @@ EXPLAIN_SYSTEM = (
 )
 
 
-def build_explain_messages(code: str, context: str) -> list[Message]:
+def build_explain_messages(code: str, context: str) -> list[dict[str, str]]:
     user = (
         f"## Selected code\n```\n{code}\n```\n\n"
         f"## Retrieved context\n{context}\n\n"
         "Explain the selected code."
     )
-    return [Message("system", EXPLAIN_SYSTEM), Message("user", user)]
+    return [
+        {"role": "system", "content": EXPLAIN_SYSTEM},
+        {"role": "user", "content": user},
+    ]

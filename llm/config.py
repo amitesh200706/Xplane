@@ -11,15 +11,15 @@ def _csv(value: str | None) -> list[str]:
 @dataclass(frozen=True)
 class LLMSettings:
     # litellm model string: "gpt-4o", "anthropic/claude-sonnet-4-5",
-    # "gemini/gemini-2.0-flash", "ollama/llama3", "azure/<deployment>", ...
+    # "gemini/gemini-2.5-flash", "ollama/llama3", "azure/<deployment>", ...
     model: str = "gemini/gemini-2.5-flash"
     fallback_models: list[str] = field(default_factory=list)
     temperature: float = 0.2
     max_tokens: int = 1024
     timeout_s: float = 60.0
     num_retries: int = 2
-    api_base: str | None = None   # e.g. http://localhost:11434 for Ollama / vLLM
-    api_key: str | None = None    # optional; litellm also reads OPENAI_API_KEY etc.
+    api_base: str | None = None
+    api_key: str | None = None
 
     @classmethod
     def from_env(cls) -> "LLMSettings":

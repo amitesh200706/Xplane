@@ -1,9 +1,13 @@
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
+from fastapi import Depends, FastAPI, UploadFile, File, Form, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, SecretStr
 from typing import List
 from dotenv import load_dotenv
 
+import asyncio
+import json
+import logging
 import os
 import tempfile
 from pathlib import Path, PureWindowsPath
@@ -11,7 +15,7 @@ from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 import uvicorn
 
 from Rag.db_setup import update_db
-from Rag.embbed import process_file, process_directory
+from Rag.embbed import iter_indexed_files, process_file, process_directory
 from llm import explain_code_async, LLMConfigError, LLMError, LLMProviderError
 from llm.config import LLMSettings
 from llm.models import get_chat_models, get_provider_api_key, get_providers, save_provider_api_key
@@ -47,6 +51,7 @@ DEFAULT_MODEL_CHOICES = [
 ]
 
 app = FastAPI()
+logger = logging.getLogger(__name__)
 
 origins = [
     "http://localhost:3000",
@@ -116,26 +121,46 @@ async def upload(file: UploadFile = File(...), project_id: UUID | None = Form(No
             os.remove(temp_path)
 
 
+def temporary_upload_directory():
+    with tempfile.TemporaryDirectory() as temp_dir:
+        yield temp_dir
+
+
+async def directory_progress(root, project_id):
+    try:
+        for path, chunks_count in iter_indexed_files(root, project_id=project_id):
+            yield json.dumps({"source_path": path, "chunks_count": chunks_count}) + "\n"
+            # Let the server handle other requests between files while keeping indexing on one thread.
+            await asyncio.sleep(0)
+    except Exception:
+        logger.exception("Could not finish indexing the uploaded folder")
+        yield json.dumps({"error": "Could not finish indexing the folder."}) + "\n"
+        return
+
+    yield json.dumps({"status": "processed"}) + "\n"
+
+
 @app.post("/upload-directory")
-async def upload_directory(files: List[UploadFile] = File(...), project_id: UUID | None = Form(None)):
+async def upload_directory(files: List[UploadFile] = File(...), project_id: UUID | None = Form(None),
+                           stream: bool = False, temp_dir: str = Depends(temporary_upload_directory)):
     project = str(project_id or uuid4())
     update_db()
+    saved_files = []
+    for file in files:
+        rel_path = relative_source_path(file.filename)
 
-    with tempfile.TemporaryDirectory() as temp_dir:
-        saved_files = []
-        for file in files:
-            rel_path = relative_source_path(file.filename)
+        dest_path = os.path.join(temp_dir, rel_path)
+        os.makedirs(os.path.dirname(dest_path), exist_ok=True)
 
-            dest_path = os.path.join(temp_dir, rel_path)
-            os.makedirs(os.path.dirname(dest_path), exist_ok=True)
+        contents = await file.read()
+        with open(dest_path, "wb") as f:
+            f.write(contents)
+        saved_files.append(rel_path)
 
-            contents = await file.read()
-            with open(dest_path, "wb") as f:
-                f.write(contents)
-            saved_files.append(rel_path)
+    if stream:
+        return StreamingResponse(directory_progress(temp_dir, project), media_type="application/x-ndjson")
 
-        process_directory(temp_dir, project_id=project)
-
+    process_directory(temp_dir, project_id=project)
     return {
         "files_count": len(saved_files),
         "project_id": project,

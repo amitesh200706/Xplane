@@ -29,13 +29,17 @@ export default function App() {
     setBusy(true)
     setError('')
     try {
-      const added = await indexSources(files, directory, id)
-      setSources(previous => {
-        const entries = new Map(previous.map(source => [source.path, source]))
-        added.forEach(source => entries.set(source.path, source))
-        return [...entries.values()]
+      await indexSources(files, directory, id, source => {
+        setSources(previous => {
+          const entries = new Map(previous.map(item => [item.path, item]))
+          entries.set(source.path, source)
+          return [...entries.values()]
+        })
+        if (!directory) {
+          readVersion.current++
+          setActive(source)
+        }
       })
-      if (!directory) setActive(added[0])
     } catch (err) { setError(errorMessage(err)) }
     finally { setBusy(false) }
   }
@@ -69,7 +73,7 @@ export default function App() {
       <div className="layout"><div className="workspace">
         {active ? <Reader key={active.path} source={active} projectId={id} model={model} onClose={() => setActive(null)} /> : <ImportPanel busy={busy} onImport={importFiles} />}
         <section className="panel library"><h2><Icon name="folder" />Indexed files <span className="count">{sources.length}</span></h2>
-          {sources.length ? <ul>{sources.map(source => <li key={source.path}><button disabled={busy} onClick={() => open(source)}><Icon name="file" /><span>{source.path}</span><Icon name="arrow" /></button></li>)}</ul> :
+          {sources.length ? <ul>{sources.map(source => <li key={source.path}><button onClick={() => open(source)}><Icon name="file" /><span>{source.path}</span><Icon name="arrow" /></button></li>)}</ul> :
           <div className="empty"><span className="file-icon"><Icon name="file" /></span><div><strong>No files indexed yet</strong><p>Your imported files will appear here.</p></div></div>}
         </section>
       </div>

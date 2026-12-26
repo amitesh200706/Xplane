@@ -78,7 +78,7 @@ def process_file(file_path, client, *, project_id, source_path):
 
     return len(points)
 
-def process_directory(root, *, project_id):
+def iter_indexed_files(root, *, project_id):
     gitignore_path = os.path.join(root, ".gitignore")
     if os.path.exists(gitignore_path):
         with open(gitignore_path, "r") as f:
@@ -93,8 +93,15 @@ def process_directory(root, *, project_id):
                 continue
             file_path = os.path.join(dirpath, filename)
             if not filename.endswith(".py"): continue
-            process_file(file_path, client, project_id=project_id,
-                         source_path=Path(file_path).relative_to(root).as_posix())
+            source_path = Path(file_path).relative_to(root).as_posix()
+            chunks_count = process_file(file_path, client, project_id=project_id,
+                                        source_path=source_path)
+            yield source_path, chunks_count
+
+
+def process_directory(root, *, project_id):
+    for _ in iter_indexed_files(root, project_id=project_id):
+        pass
 
 if __name__ == "__main__":
     client = get_client()

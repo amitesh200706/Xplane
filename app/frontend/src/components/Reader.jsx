@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import ReactMarkdown from 'react-markdown'
 import { explain, errorMessage } from '../api'
 import { tokenizeLine } from '../highlight'
 import { readSelection } from '../selection'
 
-export default function Reader({ source, projectId, model, onClose }) {
+export default function Reader({ source, projectId, model, explanationTarget, onClose }) {
   const lines = useMemo(() => source.code.split(/\r?\n/), [source.code])
   const tokens = useMemo(() => lines.map(tokenizeLine), [lines])
   const [query, setQuery] = useState('')
@@ -13,6 +14,7 @@ export default function Reader({ source, projectId, model, onClose }) {
   const [selection, setSelection] = useState(null)
   const [answer, setAnswer] = useState('')
   const [error, setError] = useState('')
+  const [copyError, setCopyError] = useState('')
   const [pending, setPending] = useState(false)
   const [copied, setCopied] = useState(false)
   const request = useRef(null)
@@ -29,21 +31,24 @@ export default function Reader({ source, projectId, model, onClose }) {
   }
 
   async function explainCode() {
+    if (!selection || !model) return
     const controller = new AbortController()
     request.current = controller
     setPending(true)
     setError('')
     try {
-      const result = await explain({ ...selection, project_id: projectId, source_path: source.path,
-        ...(model && { model }) }, controller.signal)
+      const result = await explain({
+        ...selection, project_id: projectId, source_path: source.path, model,
+      }, controller.signal)
       if (!controller.signal.aborted) setAnswer(result)
     } catch (err) { if (!controller.signal.aborted) setError(errorMessage(err)) }
     finally { if (!controller.signal.aborted) setPending(false) }
   }
 
   async function copy() {
+    setCopyError('')
     try { await navigator.clipboard.writeText(source.code); setCopied(true) }
-    catch { setError('Clipboard access is unavailable. Select the code to copy it manually.') }
+    catch { setCopyError('Clipboard access is unavailable. Select the code to copy it manually.') }
   }
 
   return <section className="panel reader">
@@ -61,9 +66,14 @@ export default function Reader({ source, projectId, model, onClose }) {
     </div>
     <div className="explain"><p>{selection ? 'Selected lines ' + selection.startLine + '–' + selection.endLine : 'Select code to get an explanation.'}</p>
       {pending ? <button onClick={() => { request.current?.abort(); setPending(false) }}>Cancel explanation</button> :
-      <button className="primary" disabled={!selection} onClick={explainCode}>Explain code</button>}
+      <button className="primary" disabled={!selection || !model} onClick={explainCode}>Explain code</button>}
     </div>
-    {error && <p role="alert" className="error">{error}</p>}
-    {answer && <article aria-live="polite"><h2>Explanation</h2><ReactMarkdown>{answer}</ReactMarkdown></article>}
+    {copyError && <p role="alert" className="error">{copyError}</p>}
+    {explanationTarget && createPortal(<>
+      {pending && <p>Generating explanation…</p>}
+      {error && <p role="alert" className="error">{error}</p>}
+      {answer && <article><ReactMarkdown>{answer}</ReactMarkdown></article>}
+      {!pending && !error && !answer && <p>{model ? 'Explanations will appear here.' : 'Choose a model below to explain code.'}</p>}
+    </>, explanationTarget)}
   </section>
 }

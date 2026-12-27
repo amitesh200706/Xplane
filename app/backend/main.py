@@ -1,8 +1,8 @@
 from fastapi import Depends, FastAPI, UploadFile, File, Form, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, SecretStr
-from typing import List
+from pydantic import BaseModel, SecretStr, StringConstraints
+from typing import Annotated, List
 from dotenv import load_dotenv
 
 import asyncio
@@ -36,12 +36,12 @@ class CodeSelection(BaseModel):
 
     endLine: int
     endColumn: int
-    model: str | None = None
+    model: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 class ProviderRequest(BaseModel):
     api_key: SecretStr
 
-DEFAULT_MODEL_CHOICES = [
+MODEL_CHOICES = [
     "gemini/gemini-2.5-flash",
     "gemini/gemini-2.0-flash",
     "gpt-4o-mini",
@@ -69,8 +69,9 @@ app.add_middleware(
 )
 
 @app.get("/")
+@app.get("/health")
 def home():
-    return {"message": "Welcome traveler!"}
+    return {"message": "You are live"}
 
 def relative_source_path(name):
     path = PureWindowsPath(name or "")
@@ -188,8 +189,8 @@ async def process_local_directory(body: DirectoryPath):
 @app.get("/models")
 def list_models():
     settings = LLMSettings.from_env()
-    models = list(dict.fromkeys([settings.model, *settings.fallback_models, *DEFAULT_MODEL_CHOICES]))
-    return {"default_model": settings.model, "models": models}
+    models = list(dict.fromkeys(filter(None, [settings.model.strip(), *MODEL_CHOICES])))
+    return {"models": models}
 
 
 @app.get("/providers")

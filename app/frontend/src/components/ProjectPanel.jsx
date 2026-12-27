@@ -4,10 +4,13 @@ import Icon from './Icon'
 
 export default function ProjectPanel({ model, onModel, sources }) {
   const [providers, setProviders] = useState([])
-  const [provider, setProvider] = useState('')
+  const [provider, setProvider] = useState(() =>
+    localStorage.getItem('retrievr-provider') ?? (model.includes('/') ? model.split('/')[0] : '')
+  )
   const [catalog, setCatalog] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const selectedProvider = providers.includes(provider) ? provider : ''
 
   useEffect(() => {
     let active = true
@@ -16,20 +19,23 @@ export default function ProjectPanel({ model, onModel, sources }) {
     return () => { active = false }
   }, [])
 
-  async function selectProvider(value) {
+  useEffect(() => {
+    if (!selectedProvider) return
+    let active = true
+    localStorage.setItem('retrievr-provider', selectedProvider)
+    setBusy(true)
+    getProviderModels(selectedProvider)
+      .then(data => { if (active) setCatalog(data) })
+      .catch(err => { if (active) setError(errorMessage(err)) })
+      .finally(() => { if (active) setBusy(false) })
+    return () => { active = false }
+  }, [selectedProvider])
+
+  function selectProvider(value) {
     setProvider(value)
     setCatalog(null)
     setError('')
-    if (!value) return
-
-    setBusy(true)
-    try {
-      setCatalog(await getProviderModels(value))
-    } catch (err) {
-      setError(errorMessage(err))
-    } finally {
-      setBusy(false)
-    }
+    if (!value) localStorage.setItem('retrievr-provider', '')
   }
 
   async function submitKey(event) {
@@ -47,10 +53,11 @@ export default function ProjectPanel({ model, onModel, sources }) {
   }
 
   const models = catalog?.models ?? []
-  return <aside className="panel details">
-    <h2><Icon name="sliders" />Project details</h2>
+  return <section className="details" aria-labelledby="project-details-heading">
+    <h3 id="project-details-heading"><Icon name="sliders" />Project details</h3>
+    <dl><div><dt>Indexed files</dt><dd>{sources.length}</dd></div><div><dt>Project scope</dt><dd>Current session</dd></div></dl>
     <label htmlFor="provider">Model provider</label>
-    <select id="provider" value={provider} disabled={busy} onChange={event => selectProvider(event.target.value)}>
+    <select id="provider" value={selectedProvider} disabled={busy} onChange={event => selectProvider(event.target.value)}>
       <option value="">Choose a provider</option>
       {providers.map(item => <option key={item}>{item}</option>)}
     </select>
@@ -63,11 +70,10 @@ export default function ProjectPanel({ model, onModel, sources }) {
     {error && <small role="alert">{error}</small>}
     {catalog && !catalog.requires_api_key && !models.length && <small>No chat models found for {provider}.</small>}
     <label htmlFor="model">Explanation model</label>
-    <select id="model" value={model} disabled={busy} onChange={event => onModel(event.target.value)}>
-      <option value="">Server default</option>
+    <select id="model" value={model} disabled={busy} required onChange={event => onModel(event.target.value)}>
+      <option value="" disabled>Choose a model</option>
       {model && !models.includes(model) && <option value={model}>{model} (current)</option>}
       {models.map(item => <option key={item}>{item}</option>)}
     </select>
-    <dl><div><dt>Indexed files</dt><dd>{sources.length}</dd></div><div><dt>Project scope</dt><dd>Current session</dd></div></dl>
-  </aside>
+  </section>
 }

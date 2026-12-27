@@ -1,5 +1,5 @@
 from .config import LLMSettings
-from .models import get_provider_api_key
+from .models import get_provider_api_key, get_provider_api_base
 
 
 class LLMError(Exception):
@@ -11,34 +11,31 @@ class LLMConfigError(LLMError):
 
 
 class LLMProviderError(LLMError):
-    """Upstream provider failed after retries and fallbacks."""
+    """Upstream provider failed."""
 
 
 async def complete(
-    messages: list[dict[str, str]], settings: LLMSettings, model: str | None = None
+    messages: list[dict[str, str]], settings: LLMSettings, model: str
 ) -> str:
     import litellm
 
     try:
         options = {}
-        use_default_connection = not model or model == settings.model
-        if model and (settings.api_key or settings.api_base):
-            _, selected_provider, _, _ = litellm.get_llm_provider(model)
-            if not use_default_connection:
-                _, default_provider, _, _ = litellm.get_llm_provider(settings.model)
-                use_default_connection = selected_provider == default_provider
-            # LiteLLM reads the selected provider's key from the environment.
-            if settings.api_key and use_default_connection and not get_provider_api_key(selected_provider):
-                options["api_key"] = settings.api_key
-        elif settings.api_key:
-            options["api_key"] = settings.api_key
-        if settings.api_base and use_default_connection:
-            options["api_base"] = settings.api_base
-        if settings.fallback_models:
-            options["fallbacks"] = settings.fallback_models
+
+        _, selected_provider, _, _ = litellm.get_llm_provider(model)
+
+        api_key = get_provider_api_key(selected_provider)
+
+        if api_key:
+            options["api_key"] = api_key
+
+        api_base = get_provider_api_base(selected_provider)
+
+        if api_base:
+            options["api_base"] = api_base
 
         response = await litellm.acompletion(
-            model=model or settings.model,
+            model=model,
             messages=messages,
             temperature=settings.temperature,
             drop_params=True,

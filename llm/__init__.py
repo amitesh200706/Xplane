@@ -10,7 +10,7 @@ __all__ = ["explain_code_async", "LLMError", "LLMConfigError", "LLMProviderError
 _settings = cache(LLMSettings.from_env)
 
 
-async def explain_code_async(code: str, model: str | None = None, *, project_id=None,
+async def explain_code_async(code: str, model: str, *, project_id=None,
                              source_path=None, start_line=None, end_line=None) -> str:
     from Rag.search import returnable_chunk
 

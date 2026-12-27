@@ -17,6 +17,10 @@ def get_provider_api_key(provider: str) -> str | None:
     return os.getenv(f"{provider.upper()}_API_KEY", "").strip() or None
 
 
+def get_provider_api_base(provider: str) -> str | None:
+    return os.getenv(f"{provider.upper()}_API_BASE", "").strip() or None
+
+
 def save_provider_api_key(provider: str, api_key: str) -> None:
     if provider not in PROVIDERS or provider == "ollama":
         raise ValueError("This provider cannot accept an API key.")

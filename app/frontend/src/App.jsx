@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorMessage, indexSources } from './api'
 import Icon from './components/Icon'
+import FileSidebar from './components/FileSidebar'
 import ImportPanel from './components/ImportPanel'
 import ProjectPanel from './components/ProjectPanel'
 import Reader from './components/Reader'
@@ -17,7 +18,8 @@ export default function App() {
   const [active, setActive] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [model, setModel] = useState(() => localStorage.getItem('retrievr-model') || '')
+  const [explanationTarget, setExplanationTarget] = useState(null)
+  const [model, setModel] = useState(() => localStorage.getItem('retrievr-model')?.trim() || '')
   const [theme, setTheme] = useState(() => localStorage.getItem('retrievr-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
   const readVersion = useRef(0)
   useEffect(() => {
@@ -29,10 +31,19 @@ export default function App() {
     setBusy(true)
     setError('')
     try {
-      await indexSources(files, directory, id, source => {
+      const folder = directory ? files[0].webkitRelativePath.split('/')[0] : ''
+      let scopeId = id
+      if (folder) {
+        const projects = new Map(JSON.parse(sessionStorage.getItem('retrievr-folder-projects') || '[]'))
+        scopeId = projects.get(folder) ?? crypto.randomUUID()
+        projects.set(folder, scopeId)
+        sessionStorage.setItem('retrievr-folder-projects', JSON.stringify([...projects]))
+      }
+      await indexSources(files, directory, scopeId, indexed => {
+        const source = { ...indexed, folder, id: `${scopeId}/${indexed.path}`, projectId: scopeId }
         setSources(previous => {
-          const entries = new Map(previous.map(item => [item.path, item]))
-          entries.set(source.path, source)
+          const entries = new Map(previous.map(item => [item.id, item]))
+          entries.set(source.id, source)
           return [...entries.values()]
         })
         if (!directory) {
@@ -56,6 +67,7 @@ export default function App() {
     readVersion.current++
     sessionStorage.removeItem('retrievr-project')
     setId(projectId())
+    sessionStorage.removeItem('retrievr-folder-projects')
     setSources([])
     setActive(null)
     setError('')
@@ -70,14 +82,18 @@ export default function App() {
       <div className="intro"><div className="eyebrow"><i />DEVELOPER WORKSPACE</div><h1>Code workspace</h1><p>Index your source files and explore how the code works.</p></div>
       {error && <p className="error" role="alert">{error}</p>}
       {busy && <p role="status">Indexing source code…</p>}
-      <div className="layout"><div className="workspace">
-        {active ? <Reader key={active.path} source={active} projectId={id} model={model} onClose={() => setActive(null)} /> : <ImportPanel busy={busy} onImport={importFiles} />}
-        <section className="panel library"><h2><Icon name="folder" />Indexed files <span className="count">{sources.length}</span></h2>
-          {sources.length ? <ul>{sources.map(source => <li key={source.path}><button onClick={() => open(source)}><Icon name="file" /><span>{source.path}</span><Icon name="arrow" /></button></li>)}</ul> :
-          <div className="empty"><span className="file-icon"><Icon name="file" /></span><div><strong>No files indexed yet</strong><p>Your imported files will appear here.</p></div></div>}
-        </section>
-      </div>
-      <ProjectPanel sources={sources} model={model} onModel={value => { localStorage.setItem('retrievr-model', value); setModel(value) }} />
+      <div className="layout">
+        <FileSidebar sources={sources} activeId={active?.id} onOpen={open} />
+        <div className="workspace">
+          {active ? <Reader key={active.id} source={active} projectId={active.projectId} model={model} explanationTarget={explanationTarget} onClose={() => setActive(null)} /> : <ImportPanel busy={busy} onImport={importFiles} />}
+        </div>
+        <aside className="panel explanation-sidebar" aria-labelledby="explanation-heading">
+          <h2 id="explanation-heading">Explanation</h2>
+          <div className="explanation-body" aria-live="polite" ref={setExplanationTarget}>
+            {!active && <p>Open a file to explain its code.</p>}
+          </div>
+          <ProjectPanel sources={sources} model={model} onModel={value => { localStorage.setItem('retrievr-model', value); setModel(value) }} />
+        </aside>
       </div>
     </main>
   </>

@@ -5,6 +5,7 @@ const baseURL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replac
 const api = axios.create({ baseURL })
 export const listIndexedProjects = () => api.get('/indexed-projects').then(result => result.data)
 export const getIndexedProject = id => api.get(`/indexed-projects/${id}`).then(result => result.data)
+export const deleteIndexedProject = id => api.delete(`/indexed-projects/${id}`)
 export const getIndexedSource = (id, path) =>
   api.get(`/indexed-projects/${id}/source`, { params: { path } }).then(result => result.data)
 export const getProviders = () => api.get('/providers').then(result => result.data)

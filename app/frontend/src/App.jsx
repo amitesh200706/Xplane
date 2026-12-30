@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { errorMessage, getIndexedProject, getIndexedSource, indexSources, listIndexedProjects } from './api'
+import { deleteIndexedProject, errorMessage, getIndexedProject, getIndexedSource, indexSources, listIndexedProjects } from './api'
 import Icon from './components/Icon'
 import FileSidebar from './components/FileSidebar'
 import ImportPanel from './components/ImportPanel'
@@ -22,6 +22,7 @@ export default function App() {
   const [historyError, setHistoryError] = useState('')
   const [catalogVersion, setCatalogVersion] = useState(0)
   const [opening, setOpening] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [expandedProject, setExpandedProject] = useState(null)
   const [error, setError] = useState('')
   const [explanationTarget, setExplanationTarget] = useState(null)
@@ -127,6 +128,32 @@ export default function App() {
     finally { setOpening(false) }
   }
 
+  async function removeProject(project, count) {
+    const files = `${count} ${count === 1 ? 'file' : 'files'}`
+    if (!window.confirm(`Delete “${project.name}” (${files}) from Retrievr? Your original files will stay on disk.`)) return
+    setDeleting(true)
+    setError('')
+    readVersion.current++
+    try {
+      await deleteIndexedProject(project.id)
+      setHistory(previous => previous?.filter(item => item.id !== project.id) ?? null)
+      setSources(previous => previous.filter(source => source.projectId !== project.id))
+      setActive(previous => previous?.projectId === project.id ? null : previous)
+      setExpandedProject(previous => previous === project.id ? null : previous)
+      if (id === project.id) {
+        sessionStorage.removeItem('retrievr-project')
+        setId(projectId())
+      }
+      const folders = JSON.parse(sessionStorage.getItem('retrievr-folder-projects') || '[]')
+      sessionStorage.setItem('retrievr-folder-projects', JSON.stringify(folders.filter(([, key]) => key !== project.id)))
+    } catch (err) {
+      setError(errorMessage(err))
+    } finally {
+      setDeleting(false)
+      setCatalogVersion(version => version + 1)
+    }
+  }
+
   function newProject() {
     readVersion.current++
     sessionStorage.removeItem('retrievr-project')
@@ -153,7 +180,7 @@ export default function App() {
     </dialog>
     <header><div className="bar">
       <div className="brand"><span className="logo"><Icon name="layers" size={22} /></span>Retrievr<span className="divider">/</span><span className="crumb">Workspace</span></div>
-      <div className="actions"><button className="theme" aria-label="Toggle color theme" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}><Icon name={theme === 'light' ? 'moon' : 'sun'} /></button><button disabled={busy || opening} onClick={newProject}><Icon name="plus" />New project</button></div>
+      <button className="theme" aria-label="Toggle color theme" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}><Icon name={theme === 'light' ? 'moon' : 'sun'} /></button>
     </div></header>
     <main>
       <div className="intro"><div className="eyebrow"><i />DEVELOPER WORKSPACE</div><h1>Code workspace</h1><p>Index your source files and explore how the code works.</p></div>
@@ -162,9 +189,10 @@ export default function App() {
       <div className="layout">
         <FileSidebar sources={sources} activeId={active?.id} onOpen={open}
           history={history} historyError={historyError} expandedProject={expandedProject}
-          onToggleProject={toggleProject} opening={opening} disabled={busy || opening} />
+          onToggleProject={toggleProject} onNewProject={newProject} onDeleteProject={removeProject}
+          opening={opening} disabled={busy || opening || deleting} />
         <div className="workspace">
-          {active ? <Reader key={active.id} source={active} projectId={active.projectId} model={model} explanationTarget={explanationTarget} onClose={() => setActive(null)} /> : <ImportPanel busy={busy || opening} onImport={importFiles} onChooseFolder={() => importFiles([], true, true)} />}
+          {active ? <Reader key={active.id} source={active} projectId={active.projectId} model={model} explanationTarget={explanationTarget} onClose={() => setActive(null)} /> : <ImportPanel busy={busy || opening || deleting} onImport={importFiles} onChooseFolder={() => importFiles([], true, true)} />}
         </div>
         <aside className="panel explanation-sidebar" aria-labelledby="explanation-heading">
           <h2 id="explanation-heading">Explanation</h2>

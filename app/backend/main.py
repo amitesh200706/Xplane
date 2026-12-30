@@ -17,7 +17,7 @@ import uvicorn
 
 from Rag.db_setup import update_db
 from Rag.process_file import process_file
-from Rag.indexed_projects import projects, read_source
+from Rag.indexed_projects import delete_project, projects, read_source
 from Rag.process_dir import iter_indexed_files, process_directory
 from llm import explain_code_async, LLMConfigError, LLMError, LLMProviderError
 from llm.config import LLMSettings
@@ -61,6 +61,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 logger = logging.getLogger(__name__)
+streaming_projects = set()
 
 origins = [
     "http://localhost:3000",
@@ -118,6 +119,14 @@ async def open_indexed_source(project_id: UUID, path: str):
     return source
 
 
+@app.delete("/indexed-projects/{project_id}", status_code=204, dependencies=[Depends(require_local_reader)])
+async def delete_indexed_project(project_id: UUID):
+    project = str(project_id)
+    if project in streaming_projects:
+        raise HTTPException(409, "Wait for this project to finish indexing before deleting it.")
+    delete_project(project)
+
+
 @app.post("/upload")
 async def upload(file: UploadFile = File(...), project_id: UUID | None = Form(None),
                  source_path: str | None = Form(None)):
@@ -166,6 +175,10 @@ def temporary_upload_directory():
 
 
 async def directory_progress(root, project_id, folder_name=None):
+    if project_id in streaming_projects:
+        yield json.dumps({"error": "This project is already being indexed."}) + "\n"
+        return
+    streaming_projects.add(project_id)
     try:
         for path, chunks_count in iter_indexed_files(root, project_id=project_id, folder_name=folder_name):
             yield json.dumps({"source_path": path, "chunks_count": chunks_count}) + "\n"
@@ -175,6 +188,8 @@ async def directory_progress(root, project_id, folder_name=None):
         logger.exception("Could not finish indexing the uploaded folder")
         yield json.dumps({"error": "Could not finish indexing the folder."}) + "\n"
         return
+    finally:
+        streaming_projects.discard(project_id)
 
     yield json.dumps({"status": "processed"}) + "\n"
 

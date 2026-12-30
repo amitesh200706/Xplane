@@ -22,6 +22,20 @@ def save_source(project, path, folder, code, chunks):
                    (project, path, folder, code, chunks))
 
 
+def delete_project(project):
+    client = get_client()
+    if client.collection_exists(COLLECTION_NAME):
+        client.delete(
+            collection_name=COLLECTION_NAME,
+            points_selector=Filter(must=[
+                FieldCondition(key="metadata.project_id", match=MatchValue(value=project))
+            ]),
+            wait=True,
+        )
+    with closing(snapshots()) as db, db:
+        db.execute("DELETE FROM sources WHERE project = ?", (project,))
+
+
 def payloads(fields, **filters):
     client = get_client()
     if not client.collection_exists(COLLECTION_NAME):

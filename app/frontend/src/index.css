@@ -70,7 +70,7 @@ p { margin: 0; line-height: 1.55; }
 .front { background: #faf7ff; color: #7451bf; transform: rotate(-6deg); padding: 8px; box-shadow: 0 5px 10px #5433871a; }
 .front i { display: block; background: #c9b8e8; height: 3px; border-radius: 3px; margin: 4px 0; }
 .front i:last-child { width: 60%; }
-.details, .library h2, .reader-head, .explanation-sidebar > h2, .explanation-body { padding: 20px 22px; }
+.details, .reader-head, .explanation-sidebar > h2, .explanation-body { padding: 20px 22px; }
 .details h3, .library h2 { display: flex; align-items: center; gap: 10px; }
 .details h3 svg, .library h2 svg { color: var(--purple); }
 .details h3 { margin: 0; font-size: .92rem; }
@@ -83,14 +83,21 @@ small { font-size: .78rem; }
 dl { margin: 12px 0 0; }
 dl div { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; font-size: .83rem; }
 dd { margin: 0; font-weight: 600; }
-.library h2, .reader-head { border-bottom: 1px solid var(--line); }
+.library-heading, .reader-head { border-bottom: 1px solid var(--line); }
+.library-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 12px; }
+.library-heading > button { flex: none; padding: 7px; }
 .count { margin-left: auto; font: .75rem Consolas, monospace; background: var(--tint); color: var(--purple); border-radius: 6px; padding: 3px 8px; }
 .library .empty { padding: 16px 22px; font-size: .85rem; }
 .project-history { list-style: none; margin: 0; padding: 8px; max-height: min(72vh, calc(100vh - 105px)); overflow: auto; }
-.project-history > li > button { width: 100%; border-color: transparent; justify-content: space-between; text-align: left; }
-.project-history > li > button[aria-expanded="true"] { background: var(--tint); color: var(--purple); }
-.project-history > li > button span { min-width: 0; overflow-wrap: anywhere; }
-.project-history > li > button small { white-space: nowrap; }
+.project-row { display: flex; align-items: flex-start; gap: 2px; position: relative; }
+.project-row > button { flex: 1; min-width: 0; border-color: transparent; justify-content: space-between; text-align: left; padding-inline: 8px; }
+.project-row > button[aria-expanded="true"] { background: var(--tint); color: var(--purple); }
+.project-row > button span { min-width: 0; overflow-wrap: anywhere; }
+.project-row > button small { white-space: nowrap; }
+.project-actions > button { border-color: transparent; padding: 9px 4px; }
+.project-row:has(.project-actions-popup) { padding-bottom: 42px; }
+.project-actions-popup { position: absolute; right: 0; bottom: 2px; }
+.project-actions-popup button { text-align: left; }
 .library { position: sticky; top: 16px; min-width: 0; }
 .file-groups { padding: 4px 0 4px 8px; }
 .file-groups details + details { margin-top: 4px; }

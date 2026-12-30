@@ -45,15 +45,6 @@ class CodeSelection(BaseModel):
 class ProviderRequest(BaseModel):
     api_key: SecretStr
 
-MODEL_CHOICES = [
-    "gemini/gemini-2.5-flash",
-    "gemini/gemini-2.0-flash",
-    "gpt-4o-mini",
-    "gpt-4o",
-    "anthropic/claude-sonnet-4-5",
-    "ollama/llama3",
-]
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
@@ -62,6 +53,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 logger = logging.getLogger(__name__)
 streaming_projects = set()
+MAX_UPLOAD_FILE_BYTES = 5 * 1024 * 1024
+UPLOAD_CHUNK_BYTES = 64 * 1024
 
 origins = [
     "http://localhost:3000",
@@ -127,46 +120,47 @@ async def delete_indexed_project(project_id: UUID):
     delete_project(project)
 
 
+def python_upload_path(name: str | None) -> str:
+    path = relative_source_path(name)
+    if not path.endswith(".py"):
+        raise HTTPException(415, "Only .py files can be uploaded.")
+    return path
+
+
+async def copy_upload(file: UploadFile, destination: Path) -> None:
+    total_bytes = 0
+    with destination.open("wb") as output:
+        while chunk := await file.read(UPLOAD_CHUNK_BYTES):
+            total_bytes += len(chunk)
+            if total_bytes > MAX_UPLOAD_FILE_BYTES:
+                raise HTTPException(413, f"{file.filename} exceeds the 5 MiB per-file upload limit.")
+            output.write(chunk)
+
+
 @app.post("/upload")
 async def upload(file: UploadFile = File(...), project_id: UUID | None = Form(None),
                  source_path: str | None = Form(None)):
     project = str(project_id or uuid4())
-    source_path = relative_source_path(source_path or file.filename)
-    
-    suffix = os.path.splitext(file.filename)[1]
+    upload_path = python_upload_path(file.filename)
+    source_path = python_upload_path(source_path) if source_path else upload_path
 
-    with tempfile.NamedTemporaryFile(
-        delete=False,
-        suffix=suffix
-    ) as temp:
-
-        contents = await file.read()
-        temp.write(contents)
-
-        temp_path = temp.name
-
-
-    try:
+    with tempfile.TemporaryDirectory() as temp_dir:
+        temp_path = Path(temp_dir) / "source.py"
+        await copy_upload(file, temp_path)
         client = update_db()
 
         chunks_count = process_file(
-            temp_path,
+            str(temp_path),
             client, project_id=project, source_path=source_path
         )
-
-        text = contents.decode("utf-8")
 
         return {
             "filename": file.filename,
             "project_id": project,
             "source_path": source_path,
-            "code": text,
+            "code": temp_path.read_bytes().decode("utf-8"),
             "chunks_count": chunks_count
         }
-
-    finally:
-        if os.path.exists(temp_path):
-            os.remove(temp_path)
 
 
 def temporary_upload_directory():
@@ -199,19 +193,13 @@ async def upload_directory(files: List[UploadFile] = File(...), project_id: UUID
                            folder_name: str | None = Form(None),
                            stream: bool = False, temp_dir: str = Depends(temporary_upload_directory)):
     project = str(project_id or uuid4())
+    saved_files = [python_upload_path(file.filename) for file in files]
+    for file, rel_path in zip(files, saved_files):
+        dest_path = Path(temp_dir) / rel_path
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        await copy_upload(file, dest_path)
+
     update_db()
-    saved_files = []
-    for file in files:
-        rel_path = relative_source_path(file.filename)
-
-        dest_path = os.path.join(temp_dir, rel_path)
-        os.makedirs(os.path.dirname(dest_path), exist_ok=True)
-
-        contents = await file.read()
-        with open(dest_path, "wb") as f:
-            f.write(contents)
-        saved_files.append(rel_path)
-
     if stream:
         return StreamingResponse(directory_progress(temp_dir, project, folder_name), media_type="application/x-ndjson")
 
@@ -297,4 +285,4 @@ async def receive_selection(selection: CodeSelection):
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="127.0.0.1", port=8000)

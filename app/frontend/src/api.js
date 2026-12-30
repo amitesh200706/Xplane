@@ -34,11 +34,12 @@ export async function indexSources(files, directory, projectId, onIndexed, folde
   if (folderName) body.append('folder_name', folderName)
   const sources = new Map()
   for (const { file, path } of files) {
+    if (!path.endsWith('.py')) continue
     if (path.split('/').slice(0, -1).some(part => ignoredFolders.has(part))) continue
     sources.set(path, file)
     body.append('files', file, path)
   }
-  if (!sources.size) throw new Error('This folder contains no source files.')
+  if (!sources.size) throw new Error('This folder contains no Python files.')
 
   const response = await fetch(`${baseURL}/upload-directory?stream=true`, { method: 'POST', body })
   if (!response.ok) {

@@ -10,3 +10,4 @@ venv/
 app/frontend/node_modules/
 .kombai/
 database/
+/qdrant/sources.sqlite3*

@@ -7,12 +7,13 @@ from qdrant_client.models import PointStruct, Filter, FieldCondition, MatchValue
 from Parser.Lexer import lexer
 from Rag.cross_file import read_references
 from Rag.db_setup import get_embedding_model, get_client
+from Rag.indexed_projects import save_source
 
 model = get_embedding_model()
 client = get_client()
 DEFAULT_IGNORES = [".git/", "__pycache__/", "venv/", ".venv/", "node_modules/", "dist/"]
 
-def process_file(file_path, client, *, project_id, source_path):
+def process_file(file_path, client, *, project_id, source_path, folder_name=None):
     src_metadata, entities = lexer(file_path)
     references = read_references(file_path)
     entity_embeddings = [model.encode(f"{entity.code}\n{entity.identifier}") for entity in entities]
@@ -76,6 +77,7 @@ def process_file(file_path, client, *, project_id, source_path):
         )
     )
 
+    save_source(project_id, source_path, folder_name, Path(file_path).read_bytes().decode("utf-8"), len(points))
     return len(points)
 
 

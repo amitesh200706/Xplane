@@ -3,6 +3,10 @@ import { ignoredFolders } from './folderTrust'
 
 const baseURL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '')
 const api = axios.create({ baseURL })
+export const listIndexedProjects = () => api.get('/indexed-projects').then(result => result.data)
+export const getIndexedProject = id => api.get(`/indexed-projects/${id}`).then(result => result.data)
+export const getIndexedSource = (id, path) =>
+  api.get(`/indexed-projects/${id}/source`, { params: { path } }).then(result => result.data)
 export const getProviders = () => api.get('/providers').then(result => result.data)
 export const getProviderModels = provider =>
   api.get(`/providers/${encodeURIComponent(provider)}/models`).then(result => result.data)
@@ -15,7 +19,7 @@ export function errorMessage(error) {
   return typeof detail === 'string' ? detail : error.message || 'Request failed'
 }
 
-export async function indexSources(files, directory, projectId, onIndexed) {
+export async function indexSources(files, directory, projectId, onIndexed, folderName) {
   const body = new FormData()
   body.append('project_id', projectId)
   if (!directory) {
@@ -26,6 +30,7 @@ export async function indexSources(files, directory, projectId, onIndexed) {
     return
   }
 
+  if (folderName) body.append('folder_name', folderName)
   const sources = new Map()
   for (const { file, path } of files) {
     if (path.split('/').slice(0, -1).some(part => ignoredFolders.has(part))) continue

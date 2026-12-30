@@ -9,7 +9,7 @@ model = get_embedding_model()
 client = get_client()
 DEFAULT_IGNORES = [".git/", "__pycache__/", "venv/", ".venv/", "node_modules/", "dist/"]
 
-def iter_indexed_files(root, *, project_id):
+def iter_indexed_files(root, *, project_id, folder_name=None):
     gitignore_path = os.path.join(root, ".gitignore")
     if os.path.exists(gitignore_path):
         with open(gitignore_path, "r") as f:
@@ -26,12 +26,12 @@ def iter_indexed_files(root, *, project_id):
             if not filename.endswith(".py"): continue
             source_path = Path(file_path).relative_to(root).as_posix()
             chunks_count = process_file(file_path, client, project_id=project_id,
-                                        source_path=source_path)
+                                        source_path=source_path, folder_name=folder_name)
             yield source_path, chunks_count
 
 
-def process_directory(root, *, project_id):
-    for _ in iter_indexed_files(root, project_id=project_id):
+def process_directory(root, *, project_id, folder_name=None):
+    for _ in iter_indexed_files(root, project_id=project_id, folder_name=folder_name):
         pass
 
 if __name__ == "__main__":

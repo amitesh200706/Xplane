@@ -86,8 +86,13 @@ dd { margin: 0; font-weight: 600; }
 .library h2, .reader-head { border-bottom: 1px solid var(--line); }
 .count { margin-left: auto; font: .75rem Consolas, monospace; background: var(--tint); color: var(--purple); border-radius: 6px; padding: 3px 8px; }
 .library .empty { padding: 16px 22px; font-size: .85rem; }
+.project-history { list-style: none; margin: 0; padding: 8px; max-height: min(72vh, calc(100vh - 105px)); overflow: auto; }
+.project-history > li > button { width: 100%; border-color: transparent; justify-content: space-between; text-align: left; }
+.project-history > li > button[aria-expanded="true"] { background: var(--tint); color: var(--purple); }
+.project-history > li > button span { min-width: 0; overflow-wrap: anywhere; }
+.project-history > li > button small { white-space: nowrap; }
 .library { position: sticky; top: 16px; min-width: 0; }
-.file-groups { max-height: min(62vh, calc(100vh - 105px)); overflow: auto; padding: 8px; }
+.file-groups { padding: 4px 0 4px 8px; }
 .file-groups details + details { margin-top: 4px; }
 .file-groups summary { padding: 8px; cursor: pointer; border-radius: 8px; font-size: .86rem; font-weight: 650; overflow-wrap: anywhere; }
 .file-groups summary:hover { background: var(--tint); }
@@ -135,7 +140,7 @@ dd { margin: 0; font-weight: 600; }
   .layout { grid-template-columns: minmax(0, 1fr); }
   .explanation-sidebar { grid-column: auto; }
   .library { position: static; }
-  .file-groups { max-height: 225px; }
+  .project-history { max-height: 45vh; }
   .intro { margin-top: 32px; }
 }
 @media (max-width: 460px) {

@@ -14,7 +14,7 @@ export async function approvedFolderId(handle, ask) {
     for (const entry of saved) {
       if (await handle.isSameEntry(entry.handle)) return entry.id
     }
-    if (!await ask(handle.name, true)) return null
+    if (!await ask(handle.name)) return null
     const id = crypto.randomUUID()
     await new Promise((resolve, reject) => {
       const tx = db.transaction('folders', 'readwrite')

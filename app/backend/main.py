@@ -17,6 +17,7 @@ import uvicorn
 
 from Rag.db_setup import update_db
 from Rag.process_file import process_file
+from Rag.indexed_projects import projects, read_source
 from Rag.process_dir import iter_indexed_files, process_directory
 from llm import explain_code_async, LLMConfigError, LLMError, LLMProviderError
 from llm.config import LLMSettings
@@ -88,6 +89,35 @@ async def list_roots():
     return get_roots()
 
 
+def require_local_reader(request: Request):
+    local_hosts = {"localhost", "127.0.0.1", "::1"}
+    origin = request.headers.get("origin")
+    if (not request.client or request.client.host not in local_hosts or
+            request.url.hostname not in local_hosts or (origin and origin not in origins)):
+        raise HTTPException(403, "Saved projects are available on the local machine.")
+
+
+@app.get("/indexed-projects", dependencies=[Depends(require_local_reader)])
+async def list_indexed_projects():
+    return projects()
+
+
+@app.get("/indexed-projects/{project_id}", dependencies=[Depends(require_local_reader)])
+async def open_indexed_project(project_id: UUID):
+    found = projects(str(project_id))
+    if not found:
+        raise HTTPException(404, "Indexed project was not found.")
+    return found[0]
+
+
+@app.get("/indexed-projects/{project_id}/source", dependencies=[Depends(require_local_reader)])
+async def open_indexed_source(project_id: UUID, path: str):
+    source = read_source(str(project_id), path)
+    if source is None:
+        raise HTTPException(404, "Indexed file was not found.")
+    return source
+
+
 @app.post("/upload")
 async def upload(file: UploadFile = File(...), project_id: UUID | None = Form(None),
                  source_path: str | None = Form(None)):
@@ -135,9 +165,9 @@ def temporary_upload_directory():
         yield temp_dir
 
 
-async def directory_progress(root, project_id):
+async def directory_progress(root, project_id, folder_name=None):
     try:
-        for path, chunks_count in iter_indexed_files(root, project_id=project_id):
+        for path, chunks_count in iter_indexed_files(root, project_id=project_id, folder_name=folder_name):
             yield json.dumps({"source_path": path, "chunks_count": chunks_count}) + "\n"
             # Let the server handle other requests between files while keeping indexing on one thread.
             await asyncio.sleep(0)
@@ -151,6 +181,7 @@ async def directory_progress(root, project_id):
 
 @app.post("/upload-directory")
 async def upload_directory(files: List[UploadFile] = File(...), project_id: UUID | None = Form(None),
+                           folder_name: str | None = Form(None),
                            stream: bool = False, temp_dir: str = Depends(temporary_upload_directory)):
     project = str(project_id or uuid4())
     update_db()
@@ -167,9 +198,9 @@ async def upload_directory(files: List[UploadFile] = File(...), project_id: UUID
         saved_files.append(rel_path)
 
     if stream:
-        return StreamingResponse(directory_progress(temp_dir, project), media_type="application/x-ndjson")
+        return StreamingResponse(directory_progress(temp_dir, project, folder_name), media_type="application/x-ndjson")
 
-    process_directory(temp_dir, project_id=project)
+    process_directory(temp_dir, project_id=project, folder_name=folder_name)
     return {
         "files_count": len(saved_files),
         "project_id": project,
@@ -189,7 +220,7 @@ async def process_local_directory(body: DirectoryPath):
     
     update_db()
     project = str(body.project_id or uuid5(NAMESPACE_URL, Path(body.path).resolve().as_uri()))
-    process_directory(folder, project_id=project)
+    process_directory(folder, project_id=project, folder_name=folder.name)
 
     return {
         "directory": body.path,

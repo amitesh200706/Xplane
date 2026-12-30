@@ -5,7 +5,19 @@ import { explain, errorMessage } from '../api'
 import { tokenizeLine } from '../highlight'
 import { readSelection } from '../selection'
 
-export default function Reader({ source, projectId, model, explanationTarget, onClose }) {
+export default function Reader({ source, ...props }) {
+  const [index, setIndex] = useState(0)
+  if (!source.excerpts) return <CodeReader source={source} {...props} />
+  const excerpt = source.excerpts[index]
+  return <>
+    <label>Saved excerpt <select value={index} onChange={event => setIndex(Number(event.target.value))}>
+      {source.excerpts.map((part, i) => <option key={i} value={i}>Line {part.line}</option>)}
+    </select></label>
+    <CodeReader key={index} source={{ ...source, code: excerpt.code }} firstLine={excerpt.line} {...props} />
+  </>
+}
+
+function CodeReader({ source, projectId, model, explanationTarget, onClose, firstLine = 1 }) {
   const lines = useMemo(() => source.code.split(/\r?\n/), [source.code])
   const tokens = useMemo(() => lines.map(tokenizeLine), [lines])
   const [query, setQuery] = useState('')
@@ -22,6 +34,10 @@ export default function Reader({ source, projectId, model, explanationTarget, on
 
   function capture(event) {
     const next = readSelection(event.currentTarget, lines)
+    if (next) {
+      next.startLine += firstLine - 1
+      next.endLine += firstLine - 1
+    }
     if (JSON.stringify(next) === JSON.stringify(selection)) return
     request.current?.abort()
     setPending(false)
@@ -61,7 +77,7 @@ export default function Reader({ source, projectId, model, explanationTarget, on
     </div>
     <div className={'code' + (wrap ? ' wrap' : '')} tabIndex={0} aria-label="Source code" onMouseUp={capture} onTouchEnd={capture} onKeyUp={capture} style={{ fontSize: size }}>
       {lines.map((line, i) => <div className={'line' + (query && line.toLowerCase().includes(query.toLowerCase()) ? ' match' : '')} key={i}>
-        <span aria-hidden="true" className="number">{i + 1}</span><code data-line={i}>{tokens[i].map((token, j) => <span key={j} className={token.cls}>{token.text}</span>)}</code>
+        <span aria-hidden="true" className="number">{i + firstLine}</span><code data-line={i}>{tokens[i].map((token, j) => <span key={j} className={token.cls}>{token.text}</span>)}</code>
       </div>)}
     </div>
     <div className="explain"><p>{selection ? 'Selected lines ' + selection.startLine + '–' + selection.endLine : 'Select code to get an explanation.'}</p>

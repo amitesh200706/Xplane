@@ -9,3 +9,4 @@ vector_db/
 venv/
 app/frontend/node_modules/
 .kombai/
+database/

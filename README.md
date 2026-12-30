@@ -131,7 +131,7 @@ GEMINI_API_KEY=your_gemini_api_key_here
 
 3. **Start the FastAPI backend server**:
    ```bash
-   python -m uvicorn app.backend.main:app --host 0.0.0.0 --port 8000 --reload
+   python -m uvicorn app.backend.main:app --host 127.0.0.1 --port 8000 --reload
    ```
    The backend API will be available at `http://localhost:8000`. You can test documentation at `http://localhost:8000/docs`.
 

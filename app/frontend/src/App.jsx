@@ -5,6 +5,7 @@ import FileSidebar from './components/FileSidebar'
 import ImportPanel from './components/ImportPanel'
 import ProjectPanel from './components/ProjectPanel'
 import Reader from './components/Reader'
+import { approvedFolderId, collectFiles } from './folderTrust'
 
 function projectId() {
   const id = sessionStorage.getItem('retrievr-project') || crypto.randomUUID()
@@ -22,22 +23,43 @@ export default function App() {
   const [model, setModel] = useState(() => localStorage.getItem('retrievr-model')?.trim() || '')
   const [theme, setTheme] = useState(() => localStorage.getItem('retrievr-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
   const readVersion = useRef(0)
+  const dialog = useRef(null)
+  const decision = useRef(null)
+  const [prompt, setPrompt] = useState(null)
+  function ask(name, remember) {
+    return new Promise(resolve => {
+      decision.current = resolve
+      setPrompt({ name, remember })
+      dialog.current.returnValue = 'cancel'
+      dialog.current.showModal()
+    })
+  }
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     localStorage.setItem('retrievr-theme', theme)
   }, [theme])
 
-  async function importFiles(files, directory) {
+  async function importFiles(files, directory, pickHandle = false) {
     setBusy(true)
     setError('')
     try {
-      const folder = directory ? files[0].webkitRelativePath.split('/')[0] : ''
       let scopeId = id
-      if (folder) {
+      let folder = ''
+      if (pickHandle) {
+        const handle = await window.showDirectoryPicker()
+        folder = handle.name
+        const folderId = await approvedFolderId(handle, ask)
+        if (!folderId) return
         const projects = new Map(JSON.parse(sessionStorage.getItem('retrievr-folder-projects') || '[]'))
-        scopeId = projects.get(folder) ?? crypto.randomUUID()
-        projects.set(folder, scopeId)
+        scopeId = projects.get(folderId) ?? crypto.randomUUID()
+        projects.set(folderId, scopeId)
         sessionStorage.setItem('retrievr-folder-projects', JSON.stringify([...projects]))
+        await collectFiles(handle, files)
+      } else if (directory) {
+        folder = files[0].webkitRelativePath.split('/')[0]
+        if (!await ask(folder, false)) return
+        scopeId = crypto.randomUUID()
+        files = files.map(file => ({ file, path: file.webkitRelativePath.split('/').slice(1).join('/') }))
       }
       await indexSources(files, directory, scopeId, indexed => {
         const source = { ...indexed, folder, id: `${scopeId}/${indexed.path}`, projectId: scopeId }
@@ -51,7 +73,7 @@ export default function App() {
           setActive(source)
         }
       })
-    } catch (err) { setError(errorMessage(err)) }
+    } catch (err) { if (err.name !== 'AbortError') setError(errorMessage(err)) }
     finally { setBusy(false) }
   }
 
@@ -74,6 +96,18 @@ export default function App() {
   }
 
   return <>
+    <dialog ref={dialog} aria-labelledby="folder-trust-title" onClose={() => {
+      decision.current?.(dialog.current.returnValue === 'allow')
+      decision.current = null
+      setPrompt(null)
+    }}>
+      <h2 id="folder-trust-title">Trust “{prompt?.name}”?</h2>
+      <p>Allow Retrievr to upload and index files from this folder?</p>
+      <p>{prompt?.remember ? 'This browser will remember your approval for this folder.' : 'This browser requires approval each time you choose a folder.'}</p>
+      <form method="dialog" className="actions">
+        <button value="cancel" autoFocus>Cancel</button><button className="primary" value="allow">Allow</button>
+      </form>
+    </dialog>
     <header><div className="bar">
       <div className="brand"><span className="logo"><Icon name="layers" size={22} /></span>Retrievr<span className="divider">/</span><span className="crumb">Workspace</span></div>
       <div className="actions"><button className="theme" aria-label="Toggle color theme" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}><Icon name={theme === 'light' ? 'moon' : 'sun'} /></button><button disabled={busy} onClick={newProject}><Icon name="plus" />New project</button></div>
@@ -85,7 +119,7 @@ export default function App() {
       <div className="layout">
         <FileSidebar sources={sources} activeId={active?.id} onOpen={open} />
         <div className="workspace">
-          {active ? <Reader key={active.id} source={active} projectId={active.projectId} model={model} explanationTarget={explanationTarget} onClose={() => setActive(null)} /> : <ImportPanel busy={busy} onImport={importFiles} />}
+          {active ? <Reader key={active.id} source={active} projectId={active.projectId} model={model} explanationTarget={explanationTarget} onClose={() => setActive(null)} /> : <ImportPanel busy={busy} onImport={importFiles} onChooseFolder={() => importFiles([], true, true)} />}
         </div>
         <aside className="panel explanation-sidebar" aria-labelledby="explanation-heading">
           <h2 id="explanation-heading">Explanation</h2>

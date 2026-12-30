@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import Icon from './Icon'
 
-export default function ImportPanel({ busy, onImport }) {
+export default function ImportPanel({ busy, onImport, onChooseFolder }) {
   const file = useRef(null)
   const folder = useRef(null)
   const [dragging, setDragging] = useState(false)
@@ -24,7 +24,7 @@ export default function ImportPanel({ busy, onImport }) {
     <p>Drop a source file here, or choose a folder to index.</p>
     <div className="actions">
       <button className="primary" disabled={busy} onClick={() => file.current.click()}><Icon name="upload" />Choose file</button>
-      <button disabled={busy} onClick={() => folder.current.click()}><Icon name="folder" />Choose folder</button>
+      <button disabled={busy} onClick={() => window.showDirectoryPicker ? onChooseFolder() : folder.current.click()}><Icon name="folder" />Choose folder</button>
     </div>
     <input ref={file} type="file" hidden onChange={event => choose(event, false)} />
     <input ref={folder} type="file" webkitdirectory="" multiple hidden onChange={event => choose(event, true)} />

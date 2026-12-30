@@ -4,6 +4,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, SecretStr, StringConstraints
 from typing import Annotated, List
 from dotenv import load_dotenv
+from contextlib import asynccontextmanager
 
 import asyncio
 import json
@@ -15,10 +16,12 @@ from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 import uvicorn
 
 from Rag.db_setup import update_db
-from Rag.embbed import iter_indexed_files, process_file, process_directory
+from Rag.process_file import process_file
+from Rag.process_dir import iter_indexed_files, process_directory
 from llm import explain_code_async, LLMConfigError, LLMError, LLMProviderError
 from llm.config import LLMSettings
 from llm.models import get_chat_models, get_provider_api_key, get_providers, save_provider_api_key
+from .roots_val import init_db, get_roots, is_trusted
 
 load_dotenv()
 
@@ -50,7 +53,12 @@ MODEL_CHOICES = [
     "ollama/llama3",
 ]
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    yield
+
+app = FastAPI(lifespan=lifespan)
 logger = logging.getLogger(__name__)
 
 origins = [
@@ -60,13 +68,8 @@ origins = [
     "http://127.0.0.1:8000",
 ]
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(CORSMiddleware, allow_origins= origins, allow_methods=["*"], allow_headers=["*"])
+
 
 @app.get("/")
 @app.get("/health")
@@ -78,6 +81,11 @@ def relative_source_path(name):
     if path.anchor or not path.parts or ".." in path.parts or any(":" in part for part in path.parts):
         raise HTTPException(status_code=400, detail="Expected a project-relative file path")
     return path.as_posix()
+
+
+@app.get("/trusted-roots")
+async def list_roots():
+    return get_roots()
 
 
 @app.post("/upload")
@@ -174,10 +182,14 @@ async def upload_directory(files: List[UploadFile] = File(...), project_id: UUID
 async def process_local_directory(body: DirectoryPath):
     if not os.path.isdir(body.path):
         raise HTTPException(status_code=400, detail=f"Directory not found: {body.path}")
-
+    
+    folder = Path(body.path).resolve()
+    if not is_trusted(folder):
+        raise HTTPException(403, "This server directory is not trusted.")
+    
     update_db()
     project = str(body.project_id or uuid5(NAMESPACE_URL, Path(body.path).resolve().as_uri()))
-    process_directory(body.path, project_id=project)
+    process_directory(folder, project_id=project)
 
     return {
         "directory": body.path,
@@ -185,12 +197,6 @@ async def process_local_directory(body: DirectoryPath):
         "status": "processed"
     }
     
-    
-@app.get("/models")
-def list_models():
-    settings = LLMSettings.from_env()
-    models = list(dict.fromkeys(filter(None, [settings.model.strip(), *MODEL_CHOICES])))
-    return {"models": models}
 
 
 @app.get("/providers")

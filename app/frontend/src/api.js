@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { ignoredFolders } from './folderTrust'
 
 const baseURL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '')
 const api = axios.create({ baseURL })
@@ -14,8 +15,6 @@ export function errorMessage(error) {
   return typeof detail === 'string' ? detail : error.message || 'Request failed'
 }
 
-const ignored = new Set(['.git', 'node_modules', '.venv', 'venv', '__pycache__', 'dist'])
-
 export async function indexSources(files, directory, projectId, onIndexed) {
   const body = new FormData()
   body.append('project_id', projectId)
@@ -28,10 +27,8 @@ export async function indexSources(files, directory, projectId, onIndexed) {
   }
 
   const sources = new Map()
-  for (const file of files) {
-    const parts = file.webkitRelativePath.split('/').slice(1)
-    if (parts.slice(0, -1).some(part => ignored.has(part))) continue
-    const path = parts.join('/') || file.name
+  for (const { file, path } of files) {
+    if (path.split('/').slice(0, -1).some(part => ignoredFolders.has(part))) continue
     sources.set(path, file)
     body.append('files', file, path)
   }

@@ -10,6 +10,7 @@ export default function ProjectPanel({ model, onModel, sources }) {
   const [catalog, setCatalog] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [editingKey, setEditingKey] = useState(false)
   const selectedProvider = providers.includes(provider) ? provider : ''
 
   useEffect(() => {
@@ -35,6 +36,7 @@ export default function ProjectPanel({ model, onModel, sources }) {
     setProvider(value)
     setCatalog(null)
     setError('')
+    setEditingKey(false)
     if (!value) localStorage.setItem('retrievr-provider', '')
   }
 
@@ -45,6 +47,7 @@ export default function ProjectPanel({ model, onModel, sources }) {
     setError('')
     try {
       setCatalog(await saveProviderKey(provider, apiKey))
+      setEditingKey(false)
     } catch (err) {
       setError(errorMessage(err))
     } finally {
@@ -53,6 +56,8 @@ export default function ProjectPanel({ model, onModel, sources }) {
   }
 
   const models = catalog?.models ?? []
+  const canEditKey = selectedProvider && selectedProvider !== 'ollama'
+  const showKeyForm = canEditKey && (catalog?.requires_api_key || editingKey)
   return <section className="details" aria-labelledby="project-details-heading">
     <h3 id="project-details-heading"><Icon name="sliders" />Project details</h3>
     <dl><div><dt>Indexed files</dt><dd>{sources.length}</dd></div><div><dt>Project scope</dt><dd>Current session</dd></div></dl>
@@ -61,10 +66,14 @@ export default function ProjectPanel({ model, onModel, sources }) {
       <option value="">Choose a provider</option>
       {providers.map(item => <option key={item}>{item}</option>)}
     </select>
-    {catalog?.requires_api_key && <form onSubmit={submitKey}>
+    {canEditKey && !showKeyForm && <button type="button" disabled={busy} onClick={() => setEditingKey(true)}>
+      Change API key
+    </button>}
+    {showKeyForm && <form onSubmit={submitKey}>
       <label htmlFor="provider-api-key">API key for {provider}</label>
       <input id="provider-api-key" name="api_key" type="password" required disabled={busy} />
       <button type="submit" disabled={busy}>Save API key</button>
+      {editingKey && <button type="button" disabled={busy} onClick={() => setEditingKey(false)}>Cancel</button>}
     </form>}
     {busy && <small role="status">Loading models…</small>}
     {error && <small role="alert">{error}</small>}
